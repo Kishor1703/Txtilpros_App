@@ -23,9 +23,10 @@ class _AdminLeavesSectionState extends State<AdminLeavesSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('leaves'));
     try {
-      await context.read<AppState>().loadLeaves();
+      await state.loadLeaves();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

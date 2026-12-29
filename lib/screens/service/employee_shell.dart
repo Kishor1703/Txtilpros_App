@@ -35,9 +35,10 @@ class _EmployeeShellState extends State<EmployeeShell> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('employeeWorkspace'));
     try {
-      await context.read<AppState>().loadEmployeeWorkspace();
+      await state.loadEmployeeWorkspace();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

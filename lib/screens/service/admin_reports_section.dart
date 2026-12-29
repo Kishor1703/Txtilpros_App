@@ -47,9 +47,10 @@ class _AdminReportsSectionState extends State<AdminReportsSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('reports'));
     try {
-      await context.read<AppState>().loadReports();
+      await state.loadReports();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

@@ -22,6 +22,9 @@ class ApiException implements Exception {
 
 /// Direct port of apiRequest() in api.js
 class ApiService {
+  // Reuse keep-alive connections across screen requests.
+  static final http.Client _client = http.Client();
+
   static Future<Map<String, dynamic>> request(
     String path, {
     String method = 'GET',
@@ -67,15 +70,15 @@ class ApiService {
     final encoded = body != null ? jsonEncode(body) : null;
     switch (method) {
       case 'POST':
-        return http.post(uri, headers: headers, body: encoded);
+        return _client.post(uri, headers: headers, body: encoded);
       case 'PATCH':
-        return http.patch(uri, headers: headers, body: encoded);
+        return _client.patch(uri, headers: headers, body: encoded);
       case 'PUT':
-        return http.put(uri, headers: headers, body: encoded);
+        return _client.put(uri, headers: headers, body: encoded);
       case 'DELETE':
-        return http.delete(uri, headers: headers, body: encoded);
+        return _client.delete(uri, headers: headers, body: encoded);
       default:
-        return http.get(uri, headers: headers);
+        return _client.get(uri, headers: headers);
     }
   }
 
@@ -86,7 +89,7 @@ class ApiService {
     final headers = <String, String>{
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
-    final response = await http.get(uri, headers: headers);
+    final response = await _client.get(uri, headers: headers);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       String message = 'Download failed';
       try {

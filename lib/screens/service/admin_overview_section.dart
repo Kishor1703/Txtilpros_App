@@ -30,9 +30,10 @@ class _AdminOverviewSectionState extends State<AdminOverviewSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('overview'));
     try {
-      await context.read<AppState>().loadOverview();
+      await state.loadOverview();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

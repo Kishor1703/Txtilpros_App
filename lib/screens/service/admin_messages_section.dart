@@ -21,9 +21,10 @@ class _AdminMessagesSectionState extends State<AdminMessagesSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('messages'));
     try {
-      await context.read<AppState>().loadMessages();
+      await state.loadMessages();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

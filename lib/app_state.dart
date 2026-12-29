@@ -89,6 +89,9 @@ Map<String, dynamic> emptySalesEmployeeForm() => {
     };
 
 class AppState extends ChangeNotifier {
+  final Set<String> _loadedData = <String>{};
+  bool hasLoadedData(String key) => _loadedData.contains(key);
+
   final location = LocationController();
   @override
   void dispose() { location.dispose(); super.dispose(); }
@@ -205,6 +208,7 @@ class AppState extends ChangeNotifier {
     salesDashboard = {};
     salesOrders = [];
     salesUsers = [];
+    _loadedData.clear();
     notifyListeners();
   }
 
@@ -217,18 +221,21 @@ class AppState extends ChangeNotifier {
     ]);
     dashboard = (results[0]['dashboard'] as Map<String, dynamic>?) ?? {};
     reports = (results[1]['reports'] as List?) ?? [];
+    _loadedData.addAll({'overview', 'reports'});
     notifyListeners();
   }
 
   Future<void> loadAttendance() async {
     final data = await ApiService.request('/admin/attendance?month=$attendanceMonth', token: token);
     attendance = (data['attendance'] as Map<String, dynamic>?) ?? {'daily': [], 'employees': []};
+    _loadedData.add('attendance');
     notifyListeners();
   }
 
   Future<void> loadLeaves() async {
     final data = await ApiService.request('/admin/leaves', token: token);
     leaves = (data['leaves'] as List?) ?? [];
+    _loadedData.add('leaves');
     notifyListeners();
   }
 
@@ -237,24 +244,28 @@ class AppState extends ChangeNotifier {
     final qs = Uri(queryParameters: query).query;
     final data = await ApiService.request('/salaries?$qs', token: token);
     salaries = (data['salaries'] as List?) ?? [];
+    _loadedData.add('salaries');
     notifyListeners();
   }
 
   Future<void> loadReports() async {
     final data = await ApiService.request('/admin/reports?weekStart=$weekStart', token: token);
     reports = (data['reports'] as List?) ?? [];
+    _loadedData.add('reports');
     notifyListeners();
   }
 
   Future<void> loadEmployees() async {
     final data = await ApiService.request('/admin/users', token: token);
     users = (data['users'] as List?) ?? [];
+    _loadedData.add('employees');
     notifyListeners();
   }
 
   Future<void> loadMessages() async {
     final data = await ApiService.request('/contact', token: token);
     contacts = (data['contacts'] as List?) ?? [];
+    _loadedData.add('messages');
     notifyListeners();
   }
 
@@ -288,6 +299,7 @@ class AppState extends ChangeNotifier {
     reports = (results[1]['reports'] as List?) ?? [];
     leaves = (results[2]['leaves'] as List?) ?? [];
     salaries = (results[3]['salaries'] as List?) ?? [];
+    _loadedData.add('employeeWorkspace');
     notifyListeners();
   }
 
@@ -462,6 +474,7 @@ class AppState extends ChangeNotifier {
   Future<void> loadSalesDashboard() async {
     final data = await ApiService.request('/sales/dashboard', token: token);
     salesDashboard = (data['dashboard'] as Map<String, dynamic>?) ?? {};
+    _loadedData.add('salesDashboard');
     notifyListeners();
   }
 
@@ -470,6 +483,7 @@ class AppState extends ChangeNotifier {
         ? await ApiService.request('/sales/orders/all', token: token)
         : await ApiService.request('/sales/orders/mine', token: token);
     salesOrders = (data['orders'] as List?) ?? [];
+    _loadedData.add('salesOrders');
     notifyListeners();
   }
 
@@ -478,6 +492,7 @@ class AppState extends ChangeNotifier {
     final data = await ApiService.request('/admin/users', token: token);
     final all = (data['users'] as List?) ?? [];
     salesUsers = all.where((u) => (u['department']?.toString().toLowerCase() ?? '') == 'sales').toList();
+    _loadedData.add('salesUsers');
     notifyListeners();
   }
 

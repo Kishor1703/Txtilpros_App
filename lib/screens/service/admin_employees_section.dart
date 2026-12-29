@@ -29,9 +29,10 @@ class _AdminEmployeesSectionState extends State<AdminEmployeesSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('employees'));
     try {
-      await context.read<AppState>().loadEmployees();
+      await state.loadEmployees();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

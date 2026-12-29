@@ -23,9 +23,10 @@ class _AdminAttendanceSectionState extends State<AdminAttendanceSection> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
+    final state = context.read<AppState>();
+    setState(() => loading = !state.hasLoadedData('attendance'));
     try {
-      await context.read<AppState>().loadAttendance();
+      await state.loadAttendance();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     } finally {

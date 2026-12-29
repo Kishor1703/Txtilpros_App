@@ -28,8 +28,11 @@ class _SalesModuleState extends State<SalesModule> {
   }
 
   Future<void> _load() async {
-    setState(() => loading = true);
     final state = context.read<AppState>();
+    final hasData = state.hasLoadedData('salesDashboard') &&
+        state.hasLoadedData('salesOrders') &&
+        (!state.canManageSales || state.hasLoadedData('salesUsers'));
+    setState(() => loading = !hasData);
     try {
       await Future.wait([
         state.loadSalesDashboard(),
