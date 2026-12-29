@@ -1,6 +1,12 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:provider/provider.dart';
 import '../api_service.dart';
 import '../app_state.dart';
@@ -21,7 +27,15 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final composer = TextEditingController();
+  final recorder = AudioRecorder();
   Timer? timer;
+  Timer? recordingTimer;
+  bool recording = false;
+  bool stoppingRecording = false;
+  int recordingSeconds = 0;
+  final BytesBuilder voiceBytes = BytesBuilder(copy: false);
+  StreamSubscription<Uint8List>? voiceSubscription;
+  Completer<void>? voiceStreamDone;
   List<dynamic> rows = [];
   bool loading = true, busy = false, sending = false, hasMore = false;
   bool foreground = true;
@@ -117,10 +131,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final data = await request('/chat/contacts');
       if (!mounted) return;
       final contacts = data['contacts'] as List;
+      final role = context.read<AppState>().user?['role'];
+      final missingManager = role == 'employee' &&
+          !contacts.any((contact) => contact['role'] == 'manager');
       final recipient = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (context) =>
             SimpleDialog(title: const Text('New conversation'), children: [
+          if (missingManager)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'No active manager is assigned to you. Ask an admin to select '
+                'your Assigned manager under Live Location Settings → '
+                'Employee permissions & manager assignments. '
+                'You can still chat with an admin below.',
+              ),
+            ),
           if (contacts.isEmpty)
             const Padding(
                 padding: EdgeInsets.all(24),
@@ -176,9 +203,110 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> shareFile() async {
+    if (sending) return;
+    try {
+      final picked = await FilePicker.pickFile();
+      if (picked == null || !mounted) return;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) throw Exception('Could not read that file.');
+      if (bytes.length > 10 * 1024 * 1024) throw Exception('Files must be 10MB or smaller.');
+      final mime = _mimeType(picked.extension);
+      await sendAttachment(bytes, picked.name, mime);
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> sendAttachment(List<int> bytes, String name, String mime) async {
+    if (sending) return;
+    setState(() { sending = true; error = null; });
+    try {
+      final uploaded = await request('$path/files', method: 'POST', body: {
+        'file': {'name': name, 'mimeType': mime, 'dataUrl': 'data:$mime;base64,${base64Encode(bytes)}'}
+      });
+      final data = await request('$path/messages', method: 'POST', body: {'text': '', 'attachment': uploaded['attachment']});
+      if (!mounted) return;
+      setState(() { rows = [data['message'], ...rows.where((r) => r['_id'] != data['message']['_id'])]; });
+      await refresh();
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> toggleVoiceRecording() async {
+    if (sending || stoppingRecording) return;
+    if (recording) {
+      await stopVoiceRecording();
+      return;
+    }
+    try {
+      if (!await recorder.hasPermission()) throw Exception('Microphone permission is required to record a voice note.');
+      voiceBytes.clear();
+      voiceStreamDone = Completer<void>();
+      final stream = await recorder.startStream(
+        const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 24000),
+      );
+      voiceSubscription = stream.listen(
+        voiceBytes.add,
+        onError: (Object e) { if (!(voiceStreamDone?.isCompleted ?? true)) voiceStreamDone!.completeError(e); },
+        onDone: () { if (!(voiceStreamDone?.isCompleted ?? true)) voiceStreamDone!.complete(); },
+      );
+      if (!mounted) return;
+      setState(() { recording = true; recordingSeconds = 0; error = null; });
+      recordingTimer?.cancel();
+      recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted || !recording) return;
+        setState(() => recordingSeconds++);
+        if (recordingSeconds >= 120) stopVoiceRecording();
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    }
+  }
+
+  Future<void> stopVoiceRecording() async {
+    if (!recording || stoppingRecording) return;
+    stoppingRecording = true;
+    recordingTimer?.cancel();
+    final duration = recordingSeconds;
+    setState(() => recording = false);
+    try {
+      await recorder.stop();
+      await voiceStreamDone?.future.timeout(const Duration(seconds: 3));
+      final bytes = voiceBytes.takeBytes();
+      if (bytes.isEmpty) throw Exception('The voice note was empty.');
+      await sendAttachment(bytes, 'Voice note ($duration sec).aac', 'audio/aac');
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      stoppingRecording = false;
+    }
+  }
+
+  String _mimeType(String? extension) {
+    switch ((extension ?? '').toLowerCase()) {
+      case 'pdf': return 'application/pdf';
+      case 'png': return 'image/png';
+      case 'jpg': case 'jpeg': return 'image/jpeg';
+      case 'txt': return 'text/plain';
+      case 'doc': return 'application/msword';
+      case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls': return 'application/vnd.ms-excel';
+      case 'xlsx': return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      default: return 'application/octet-stream';
+    }
+  }
+
   @override
   void dispose() {
     timer?.cancel();
+    recordingTimer?.cancel();
+    voiceSubscription?.cancel();
+    if (recording) recorder.cancel();
+    recorder.dispose();
     WidgetsBinding.instance.removeObserver(this);
     composer.dispose();
     super.dispose();
@@ -274,7 +402,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    SelectableText(row['text']),
+                                    if ((row['text'] ?? '').toString().isNotEmpty) SelectableText(row['text']),
+                                    if (row['attachment'] is Map && (row['attachment']['mimeType']?.toString().startsWith('audio/') ?? false))
+                                      VoiceNotePlayer(url: row['attachment']['url']?.toString() ?? ''),
+                                    if (row['attachment'] is Map && !(row['attachment']['mimeType']?.toString().startsWith('audio/') ?? false)) ...[
+                                      if ((row['text'] ?? '').toString().isNotEmpty) const SizedBox(height: 8),
+                                      InkWell(
+                                        onTap: () async {
+                                          final uri = Uri.tryParse(row['attachment']['url']?.toString() ?? '');
+                                          if (uri != null) await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                        },
+                                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                          const Icon(Icons.attach_file),
+                                          const SizedBox(width: 6),
+                                          Flexible(child: Text(row['attachment']['name']?.toString() ?? 'Shared file', overflow: TextOverflow.ellipsis)),
+                                          const Icon(Icons.open_in_new, size: 16),
+                                        ]),
+                                      ),
+                                    ],
                                     const SizedBox(height: 4),
                                     Text(chatTime(row['createdAt']),
                                         style: Theme.of(context)
@@ -301,6 +446,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   decoration: const InputDecoration(
                       labelText: 'Message', border: OutlineInputBorder()),
                 )),
+                IconButton(tooltip: 'Share file', onPressed: sending ? null : shareFile, icon: const Icon(Icons.attach_file)),
+                IconButton(
+                  tooltip: recording ? 'Stop and send voice note' : 'Record voice note',
+                  onPressed: sending || stoppingRecording ? null : toggleVoiceRecording,
+                  icon: Icon(recording ? Icons.stop_circle : Icons.mic, color: recording ? Colors.red : null),
+                ),
+                if (recording) Padding(padding: const EdgeInsets.only(top: 16), child: Text('${recordingSeconds}s')),
                 IconButton(
                     tooltip: 'Send message',
                     onPressed: sending ||
@@ -318,4 +470,51 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       ])),
     );
   }
+}
+
+class VoiceNotePlayer extends StatefulWidget {
+  final String url;
+  const VoiceNotePlayer({super.key, required this.url});
+
+  @override
+  State<VoiceNotePlayer> createState() => _VoiceNotePlayerState();
+}
+
+class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
+  final AudioPlayer player = AudioPlayer();
+  StreamSubscription<PlayerState>? stateSubscription;
+  bool playing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    stateSubscription = player.onPlayerStateChanged.listen((state) {
+      if (mounted) setState(() => playing = state == PlayerState.playing);
+    });
+  }
+
+  Future<void> toggle() async {
+    if (playing) {
+      await player.pause();
+    } else {
+      await player.play(UrlSource(widget.url));
+    }
+  }
+
+  @override
+  void dispose() {
+    stateSubscription?.cancel();
+    player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(
+          tooltip: playing ? 'Pause voice note' : 'Play voice note',
+          onPressed: toggle,
+          icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_fill),
+        ),
+        const Text('Voice note'),
+      ]);
 }

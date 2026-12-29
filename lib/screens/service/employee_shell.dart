@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../app_state.dart';
@@ -158,7 +158,7 @@ class _EmployeeReportsSectionState extends State<_EmployeeReportsSection> {
 
   Future<void> _addBeforePhoto() async {
     final photo = await _pickPhoto();
-    if (photo == null) return;
+    if (!mounted || photo == null) return;
     final before = List<Map<String, dynamic>>.from(form['photos']['before'] ?? []);
     if (before.length >= 4) {
       showToast(context, 'You can select up to 4 before-work photos.', error: true);
@@ -192,11 +192,13 @@ class _EmployeeReportsSectionState extends State<_EmployeeReportsSection> {
     }
 
     try {
-      await context.read<AppState>().submitReport(form, editingReportId: editingReportId.isEmpty ? null : editingReportId);
-      if (mounted) showToast(context, editingReportId.isEmpty ? 'Work report saved' : 'Work report updated');
+      final state = context.read<AppState>();
+      await state.submitReport(form, editingReportId: editingReportId.isEmpty ? null : editingReportId);
+      if (!mounted) return;
+      showToast(context, editingReportId.isEmpty ? 'Work report saved' : 'Work report updated');
       _resetForm();
       editingReportId = '';
-      await context.read<AppState>().loadEmployeeWorkspace();
+      await state.loadEmployeeWorkspace();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     }
@@ -469,13 +471,15 @@ class _EmployeeLeaveSectionState extends State<_EmployeeLeaveSection> {
       return;
     }
     try {
-      await context.read<AppState>().submitLeave({...form, 'reason': reasonCtrl.text});
-      if (mounted) showToast(context, 'Leave request submitted');
+      final state = context.read<AppState>();
+      await state.submitLeave({...form, 'reason': reasonCtrl.text});
+      if (!mounted) return;
+      showToast(context, 'Leave request submitted');
       setState(() {
         form = createEmptyLeaveForm();
         reasonCtrl.clear();
       });
-      await context.read<AppState>().loadEmployeeWorkspace();
+      await state.loadEmployeeWorkspace();
     } catch (e) {
       if (mounted) showToast(context, e.toString(), error: true);
     }
@@ -644,9 +648,12 @@ class _EmployeePayslipsSection extends StatelessWidget {
                             onPressed: () async {
                               try {
                                 final path = await state.employeePayslipDownload(Map<String, dynamic>.from(salary));
+                                if (!context.mounted) return;
                                 showToast(context, 'Saved payslip to $path');
                               } catch (e) {
-                                showToast(context, e.toString(), error: true);
+                                if (context.mounted) {
+                                  showToast(context, e.toString(), error: true);
+                                }
                               }
                             },
                           ),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// -----------------------------------------------------------------------
 /// Design tokens
@@ -62,7 +62,7 @@ class AppRadius {
 }
 
 ThemeData buildAppTheme() {
-  final textTheme = const TextTheme(
+  const textTheme = TextTheme(
     displayLarge: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.5),
     headlineMedium: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.3),
     titleLarge: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink, fontSize: 20),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../app_state.dart';
 import '../../theme.dart';
@@ -384,7 +384,7 @@ class _SalaryRowState extends State<_SalaryRow> {
                         ? null
                         : () async {
                             await state.salaryApprove(record['_id'].toString());
-                            if (mounted) showToast(context, 'Salary approved');
+                            if (mounted) showToast(this.context, 'Salary approved');
                           },
                   ),
                   SecondaryButton(
@@ -393,7 +393,7 @@ class _SalaryRowState extends State<_SalaryRow> {
                       await state.salaryGeneratePayslip(
                         record['_id'].toString(),
                       );
-                      if (mounted) showToast(context, 'Payslip generated');
+                      if (mounted) showToast(this.context, 'Payslip generated');
                     },
                   ),
                   GhostButton(
@@ -404,7 +404,7 @@ class _SalaryRowState extends State<_SalaryRow> {
                       );
                       if (mounted) {
                         showToast(
-                          context,
+                          this.context,
                           status == 'sent'
                               ? 'Payslip email sent'
                               : 'Email $status',
@@ -420,11 +420,11 @@ class _SalaryRowState extends State<_SalaryRow> {
                           Map<String, dynamic>.from(record),
                         );
                         if (mounted) {
-                          showToast(context, 'Saved payslip to $path');
+                          showToast(this.context, 'Saved payslip to $path');
                         }
                       } catch (e) {
                         if (mounted) {
-                          showToast(context, e.toString(), error: true);
+                          showToast(this.context, e.toString(), error: true);
                         }
                       }
                     },
@@ -501,7 +501,7 @@ class _SalaryRowState extends State<_SalaryRow> {
                     setState(() => editing = false);
                     if (mounted) {
                       showToast(
-                        context,
+                        this.context,
                         'Salary updated and net salary recalculated',
                       );
                     }

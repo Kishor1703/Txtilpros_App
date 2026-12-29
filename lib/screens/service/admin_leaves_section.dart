@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../app_state.dart';
 import '../../theme.dart';
@@ -162,9 +162,9 @@ class _LeaveCardState extends State<_LeaveCard> {
                     final ok = await state.leaveEdit(leave['_id'].toString(), values);
                     if (ok) {
                       widget.onEditSaved();
-                      if (mounted) showToast(context, 'Leave request updated');
+                      if (mounted) showToast(this.context, 'Leave request updated');
                     } else if (mounted) {
-                      showToast(context, 'Could not update leave request', error: true);
+                      showToast(this.context, 'Could not update leave request', error: true);
                     }
                   },
                 )
@@ -182,14 +182,14 @@ class _LeaveCardState extends State<_LeaveCard> {
                       loading: isLoading,
                       onPressed: () async {
                         await state.leaveDecision(leave['_id'].toString(), 'approved', commentCtrl.text);
-                        if (mounted) showToast(context, 'Leave request approved');
+                        if (mounted) showToast(this.context, 'Leave request approved');
                       },
                     ),
                     SecondaryButton(
                       label: isLoading ? 'Saving...' : 'Reject',
                       onPressed: () async {
                         await state.leaveDecision(leave['_id'].toString(), 'rejected', commentCtrl.text);
-                        if (mounted) showToast(context, 'Leave request rejected');
+                        if (mounted) showToast(this.context, 'Leave request rejected');
                       },
                     ),
                   ]),
